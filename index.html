@@ -83,6 +83,10 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:var(--bg);
   padding:10px 16px;border-radius:10px;font-size:15px;z-index:99;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
+.syncline{font-size:14px;margin:-4px 0 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--muted)}
+.syncline.err{color:var(--danger)}
+.syncline.ok{color:var(--ok)}
+body.readonly .edit-only, body.shared .hide-shared{display:none !important}
 [hidden]{display:none !important}
 </style>
 </head>
@@ -121,7 +125,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <div class="row" style="margin-top:12px">
       <button class="primary grow" id="unlockBtn">เปิด</button>
     </div>
-    <p class="muted" style="font-size:14px">มีไฟล์สำรอง? <button class="small" id="lockImportBtn">นำเข้าไฟล์สำรอง</button></p>
+    <p class="muted hide-shared" style="font-size:14px">มีไฟล์สำรอง? <button class="small" id="lockImportBtn">นำเข้าไฟล์สำรอง</button></p>
   </div>
 </section>
 
@@ -136,15 +140,16 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 
 <main id="app" class="wrap" hidden>
   <div id="storageWarn" class="note warn" hidden>เบราว์เซอร์นี้บันทึกข้อมูลไม่ได้ — ปิดหน้านี้แล้วข้อมูลจะหาย กด “ส่งออกสำรอง” เก็บไว้ทุกครั้ง</div>
+  <div id="syncLine" class="syncline" hidden><span id="syncText"></span><button class="small" id="syncRetryBtn" hidden>ลองบันทึกอีกครั้ง</button><button class="small" id="syncReloadBtn">🔄 โหลดข้อมูลล่าสุด</button></div>
 
   <!-- หน้าแรก: รายชื่อช่อง -->
   <section id="homeView">
     <header class="top">
       <h1>📺 รวมช่องของฉัน</h1>
       <div class="row">
-        <button class="primary" id="addChBtn">+ เพิ่มช่อง</button>
+        <button class="primary edit-only" id="addChBtn">+ เพิ่มช่อง</button>
         <button id="exportBtn">⬇ ส่งออกสำรอง</button>
-        <button id="importBtn">⬆ นำเข้า</button>
+        <button class="edit-only" id="importBtn">⬆ นำเข้า</button>
         <button id="lockNowBtn" title="ล็อกหน้านี้">🔒 ล็อก</button>
         <button id="settingsBtn" title="ตั้งค่า">⚙</button>
       </div>
@@ -161,9 +166,9 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <header class="top">
       <h1 id="chTitle"></h1>
       <div class="row">
-        <button class="primary" id="addAccBtn">+ เพิ่มแพลตฟอร์ม</button>
-        <button id="renameChBtn">แก้ชื่อช่อง</button>
-        <button class="danger" id="delChBtn">ลบช่อง</button>
+        <button class="primary edit-only" id="addAccBtn">+ เพิ่มแพลตฟอร์ม</button>
+        <button class="edit-only" id="renameChBtn">แก้ชื่อช่อง</button>
+        <button class="danger edit-only" id="delChBtn">ลบช่อง</button>
       </div>
     </header>
     <div id="accList"></div>
@@ -221,12 +226,19 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 'use strict';
 const LS_KEY = 'ruamchong.v1';
 const LS_EXPORT = 'ruamchong.lastExport';
-const ITER = 250000;
+const ITER = 600000;           // รอบเข้ารหัสสำหรับรหัสหลักที่ตั้งใหม่ (ไฟล์เก่าใช้ค่าใน blob.iter)
+const LS_GH = 'ruamchong.gh';      // ตั้งค่า GitHub ของเครื่องนี้ (token ถูกล็อกด้วยรหัสหลัก)
+const LS_SHA = 'ruamchong.sha';    // เวอร์ชันของ data.json บน GitHub ที่เครื่องนี้มีอยู่
+const LS_DIRTY = 'ruamchong.dirty';// 1 = แก้ในเครื่องแล้วยังไม่ขึ้น GitHub
+const TEAM_MIN = 12;               // รหัสหลักขั้นต่ำเมื่อแชร์ขึ้น GitHub
 const enc = new TextEncoder(), dec = new TextDecoder();
 const $ = id => document.getElementById(id);
 
 let mode = 'plain';          // 'plain' | 'enc'
-let key = null, salt = null, hint = '';
+let key = null, salt = null, hint = '', keyIter = ITER;
+let gh = { owner:'', repo:'', path:'data.json' };
+let ghToken = null, remoteSha = null, shared = false, offline = false, readOnly = false;
+let keepKey = null;          // ใช้ตอนนำเข้าไฟล์ล็อกระหว่างแชร์: คงรหัสหลักของทีมไว้
 let data = { v:2, channels: [] };
 let storageOk = true;
 let pendingImport = null;
@@ -345,21 +357,27 @@ function migrateShape(d){
 }
 
 // ---------- crypto ----------
-async function deriveKey(pw, saltBytes){
+async function deriveKey(pw, saltBytes, iter){
   const base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({name:'PBKDF2', salt:saltBytes, iterations:ITER, hash:'SHA-256'},
+  return crypto.subtle.deriveKey({name:'PBKDF2', salt:saltBytes, iterations:iter||ITER, hash:'SHA-256'},
     base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
 }
 async function encryptData(obj){
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, enc.encode(JSON.stringify(obj)));
-  return { app:'ruamchong', v:1, enc:true, iter:ITER, salt:b64(salt), iv:b64(iv), ct:b64(ct), hint };
+  return { app:'ruamchong', v:1, enc:true, iter:keyIter, salt:b64(salt), iv:b64(iv), ct:b64(ct), hint };
 }
 async function decryptBlob(blob, pw){
-  const s = unb64(blob.salt);
-  const k = await deriveKey(pw, s);
+  const s = unb64(blob.salt), it = blob.iter || 250000;
+  const k = await deriveKey(pw, s, it);
   const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(blob.iv)}, k, unb64(blob.ct));
-  return { k, s, obj: JSON.parse(dec.decode(pt)) };
+  return { k, s, it, obj: JSON.parse(dec.decode(pt)) };
+}
+// เปิดด้วยกุญแจที่ปลดล็อกอยู่แล้ว (ใช้ได้เมื่อรหัสหลักบน GitHub ยังเป็นตัวเดิม)
+async function decryptWithKey(blob){
+  if(!key || blob.salt!==b64(salt) || (blob.iter||250000)!==keyIter) return null;
+  try{ const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(blob.iv)}, key, unb64(blob.ct)); return JSON.parse(dec.decode(pt)); }
+  catch(e){ return null; }
 }
 
 // ---------- storage ----------
@@ -370,11 +388,153 @@ async function buildBlob(){
 async function persist(){
   const blob = await buildBlob();
   if(!lsSet(LS_KEY, JSON.stringify(blob))){ $('storageWarn').hidden=false; }
+  if(shared && !readOnly){ lsSet(LS_DIRTY,'1'); queuePush(); }
 }
 function validBlob(b){
   if(!b || typeof b!=='object' || b.app!=='ruamchong') return false;
   if(b.enc) return typeof b.salt==='string' && typeof b.iv==='string' && typeof b.ct==='string';
   return b.data && Array.isArray(b.data.channels);
+}
+
+// ---------- แชร์ผ่าน GitHub ----------
+// data.json บน GitHub เก็บแบบล็อกเท่านั้น; token อยู่เฉพาะเครื่องนี้ ล็อกด้วยรหัสหลัก ไม่ขึ้น GitHub
+function loadGhConfig(){
+  let c = {}; try{ c = JSON.parse(lsGet(LS_GH)||'{}')||{}; }catch(e){ c={}; }
+  let owner = c.owner||'', repo = c.repo||'';
+  if(!owner && /\.github\.io$/i.test(location.hostname)){
+    owner = location.hostname.split('.')[0];
+    const seg = location.pathname.split('/').filter(Boolean)[0] || '';
+    repo = seg && !seg.includes('.') ? seg : owner+'.github.io';
+  }
+  gh = { owner, repo, path:'data.json' };
+  return c;
+}
+function saveGhConfig(patch){
+  let c = {}; try{ c = JSON.parse(lsGet(LS_GH)||'{}')||{}; }catch(e){ c={}; }
+  Object.assign(c, patch); lsSet(LS_GH, JSON.stringify(c));
+}
+function apiUrl(){ return `https://api.github.com/repos/${encodeURIComponent(gh.owner)}/${encodeURIComponent(gh.repo)}/contents/${gh.path}`; }
+function ghHeaders(){ const h={ 'Accept':'application/vnd.github+json' }; if(ghToken) h.Authorization='Bearer '+ghToken; return h; }
+function utf8b64(str){ return b64(enc.encode(str)); }
+
+async function fetchRemote(){
+  if(!gh.owner || !gh.repo) return { status:'none' };
+  try{
+    const r = await fetch(apiUrl(), { headers: ghHeaders(), cache:'no-store' });
+    if(r.status===404) return { status:'missing' };
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const j = await r.json();
+    const blob = JSON.parse(dec.decode(unb64(String(j.content||'').replace(/\s/g,''))));
+    return { status:'ok', sha:j.sha, blob, fresh:true };
+  }catch(e){
+    // API ใช้ไม่ได้ (เน็ต/เกินโควตา) → ลองสำเนาบนหน้าเว็บ ซึ่งอาจช้ากว่าไม่กี่นาที
+    try{
+      const r2 = await fetch('data.json', { cache:'no-store' });
+      if(r2.ok) return { status:'ok', sha:null, blob: await r2.json(), fresh:false };
+    }catch(_){}
+    return { status:'error', msg:e.message };
+  }
+}
+
+async function saveToken(t){
+  if(!key) return;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, enc.encode(t));
+  saveGhConfig({ tokIv:b64(iv), tokCt:b64(ct), tokSalt:b64(salt) });
+  ghToken = t;
+}
+async function loadToken(){
+  ghToken = null;
+  const c = loadGhConfig();
+  if(!c.tokCt || !key || c.tokSalt!==b64(salt)) return;
+  try{ ghToken = dec.decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(c.tokIv)}, key, unb64(c.tokCt))); }
+  catch(e){ ghToken = null; }
+}
+function forgetToken(){ ghToken=null; saveGhConfig({ tokIv:null, tokCt:null, tokSalt:null }); }
+
+function updateMode(){
+  readOnly = shared && (!ghToken || offline);
+  document.body.classList.toggle('shared', shared);
+  document.body.classList.toggle('readonly', readOnly);
+  const line = $('syncLine'); line.hidden = !shared;
+  $('syncReloadBtn').hidden = !shared;
+  if(!shared) return;
+  if(offline) setSync('err', 'ต่อ GitHub ไม่ได้ — แสดงข้อมูลที่เก็บไว้ในเครื่อง อาจไม่ล่าสุด (ดูอย่างเดียว)');
+  else if(!ghToken) setSync('', '👁 ดูอย่างเดียว — ข้อมูลชุดเดียวกับทีมบน GitHub (ใส่ token ที่ ⚙ ถ้าต้องการแก้)');
+  else if(lsGet(LS_DIRTY)==='1') setSync('err', 'มีการแก้ที่ยังไม่ขึ้น GitHub', true);
+  else setSync('ok', '☁ ข้อมูลชุดเดียวกับทีมบน GitHub — แก้แล้วบันทึกขึ้นให้เอง');
+}
+function setSync(cls, text, retry){
+  const line=$('syncLine'); line.className='syncline'+(cls?' '+cls:'');
+  $('syncText').textContent=text; $('syncRetryBtn').hidden=!retry;
+}
+
+let pushChain = Promise.resolve();
+function queuePush(){ pushChain = pushChain.then(pushRemote, pushRemote); return pushChain; }
+async function pushRemote(){
+  if(!shared || readOnly || !ghToken) return;
+  let blob; try{ blob = JSON.parse(lsGet(LS_KEY)||'null'); }catch(e){ blob=null; }
+  // ด่านสุดท้าย: ห้ามส่งข้อมูลที่ไม่ได้ล็อกขึ้น GitHub เด็ดขาด
+  if(!validBlob(blob) || blob.enc!==true || !blob.ct || blob.data){ setSync('err','ไม่ส่งขึ้น GitHub: ข้อมูลยังไม่ได้ล็อกด้วยรหัสหลัก'); return; }
+  setSync('', 'กำลังบันทึกขึ้น GitHub…');
+  const body = { message:'อัปเดตข้อมูลรวมช่อง', content: utf8b64(JSON.stringify(blob,null,1)) };
+  if(remoteSha) body.sha = remoteSha;
+  let r;
+  try{ r = await fetch(apiUrl(), { method:'PUT', headers:{ ...ghHeaders(), 'Content-Type':'application/json' }, body: JSON.stringify(body) }); }
+  catch(e){ setSync('err','บันทึกขึ้น GitHub ไม่สำเร็จ (เน็ตหลุด?) — ข้อมูลยังอยู่ในเครื่อง', true); return; }
+  if(r.status===409 || r.status===422){ await onConflict(); return; }
+  if(r.status===401 || r.status===403){ setSync('err','token ใช้ไม่ได้หรือหมดอายุ — ใส่ token ใหม่ที่ ⚙ (ข้อมูลยังอยู่ในเครื่อง)', true); return; }
+  if(!r.ok){ setSync('err','บันทึกขึ้น GitHub ไม่สำเร็จ (HTTP '+r.status+')', true); return; }
+  const j = await r.json();
+  remoteSha = j.content && j.content.sha; lsSet(LS_SHA, remoteSha||''); lsSet(LS_DIRTY,'0');
+  setSync('ok', '☁ บันทึกขึ้น GitHub แล้ว '+new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'}));
+}
+// มีคนแก้บน GitHub ก่อนเรา: ไม่เขียนทับของเขา เก็บของเราเป็นไฟล์ แล้วโหลดของล่าสุดมาแทน
+async function onConflict(){
+  const mine = lsGet(LS_KEY);
+  if(mine) downloadText(mine, `รวมช่อง-ที่ยังไม่ขึ้น-${today()}.json`);
+  lsSet(LS_DIRTY,'0');
+  const ok = await reloadRemote(true);
+  alert('มีคนแก้ข้อมูลบน GitHub ไปก่อนแล้ว\nโหลดข้อมูลล่าสุดมาให้แล้ว — การแก้ครั้งล่าสุดของคุณยังไม่ถูกบันทึก กรุณาแก้อีกครั้ง\n(ข้อมูลเดิมในเครื่องถูกดาวน์โหลดเก็บไว้เป็นไฟล์แล้ว)');
+  return ok;
+}
+async function reloadRemote(silent){
+  const r = await fetchRemote();
+  if(r.status!=='ok' || !validBlob(r.blob) || !r.blob.enc){ offline = r.status==='error'; updateMode(); if(!silent) toast('โหลดจาก GitHub ไม่ได้'); return false; }
+  offline = !r.fresh;
+  const obj = await decryptWithKey(r.blob);
+  lsSet(LS_KEY, JSON.stringify(r.blob)); if(r.sha){ remoteSha=r.sha; lsSet(LS_SHA, r.sha); } lsSet(LS_DIRTY,'0');
+  if(!obj){ // รหัสหลักของทีมเปลี่ยนแล้ว
+    hint = r.blob.hint||''; key=null; ghToken=null; data={v:2,channels:[]};
+    $('lockHint').textContent = 'รหัสหลักของทีมถูกเปลี่ยน — ใส่รหัสหลักใหม่' + (hint?` · คำใบ้: ${hint}`:'');
+    show('lock'); return false;
+  }
+  data = migrate(obj); updateMode(); render(); if(!silent) toast('โหลดข้อมูลล่าสุดแล้ว');
+  return true;
+}
+$('syncReloadBtn').onclick = async ()=>{
+  if(lsGet(LS_DIRTY)==='1' && !confirm('มีการแก้ที่ยังไม่ขึ้น GitHub — โหลดใหม่จะทิ้งการแก้นั้น (จะดาวน์โหลดเก็บเป็นไฟล์ให้ก่อน) ทำต่อไหม?')) return;
+  if(lsGet(LS_DIRTY)==='1') downloadText(lsGet(LS_KEY), `รวมช่อง-ที่ยังไม่ขึ้น-${today()}.json`);
+  await reloadRemote(false);
+};
+$('syncRetryBtn').onclick = ()=>queuePush();
+
+// เริ่มแชร์ครั้งแรก: ตั้งรหัสหลักของทีม + token แล้วสร้าง data.json บน GitHub
+async function startSharing(owner, repo, pw, h, token){
+  saveGhConfig({ owner, repo }); loadGhConfig();
+  ghToken = token;
+  const r = await fetchRemote();
+  if(r.status==='ok'){ alert('มี data.json บน GitHub อยู่แล้ว — โหลดหน้าใหม่แล้วใส่รหัสหลักของทีมแทน'); ghToken=null; return false; }
+  if(r.status==='error'){ alert('ต่อ GitHub ไม่ได้: '+(r.msg||'')+'\nเช็กชื่อผู้ใช้ / ชื่อ repo / token อีกครั้ง'); ghToken=null; return false; }
+  await setMaster(pw, h);          // เข้ารหัสใหม่ด้วยรหัสของทีม
+  await saveToken(token);
+  shared = true; offline = false; remoteSha = null; updateMode();
+  await persist(); await pushChain;
+  if(lsGet(LS_DIRTY)==='0') return true;
+  const why = $('syncText').textContent;
+  shared = false; lsSet(LS_DIRTY,'0'); updateMode();
+  alert('แชร์ขึ้น GitHub ไม่สำเร็จ\n'+why+'\nเช็กชื่อผู้ใช้ / ชื่อ repo / สิทธิ์ของ token แล้วลองใหม่');
+  return false;
 }
 
 // ---------- หน้าแรก ----------
@@ -393,7 +553,7 @@ function renderHome(){
     g.appendChild(b);
   });
   const e = $('empty');
-  if(!data.channels.length){ e.hidden=false; e.innerHTML='ยังไม่มีช่อง<br><br><button class="primary" id="emptyAdd">+ เพิ่มช่องแรก</button>'; $('emptyAdd').onclick=()=>openChForm(); }
+  if(!data.channels.length){ e.hidden=false; e.innerHTML='ยังไม่มีช่อง<br><br><button class="primary edit-only" id="emptyAdd">+ เพิ่มช่องแรก</button>'; $('emptyAdd').onclick=()=>openChForm(); }
   else if(!list.length){ e.hidden=false; e.textContent='ไม่พบช่องที่ค้นหา'; }
   else e.hidden=true;
 
@@ -416,7 +576,7 @@ function renderChannel(){
   $('chTitle').textContent = c.name;
   const box = $('accList'); box.innerHTML='';
   if(!c.accounts.length){
-    box.innerHTML = '<div class="empty">ช่องนี้ยังไม่มีแพลตฟอร์ม<br><br><button class="primary" id="emptyAcc">+ เพิ่มแพลตฟอร์ม</button></div>';
+    box.innerHTML = '<div class="empty">ช่องนี้ยังไม่มีแพลตฟอร์ม<br><br><button class="primary edit-only" id="emptyAcc">+ เพิ่มแพลตฟอร์ม</button></div>';
     $('emptyAcc').onclick=()=>openAccForm(); return;
   }
   const accs = [...c.accounts].sort((a,b)=>PF_ORDER.indexOf(a.platform)-PF_ORDER.indexOf(b.platform));
@@ -443,7 +603,7 @@ function renderChannel(){
       <div class="field"><span class="k">รหัสผ่าน</span><div class="v">
         ${a.password?`<code class="pw">••••••••</code><button class="small" data-pw>แสดง</button><button class="small" data-copy="password">คัดลอก</button>`:'<span class="muted">—</span>'}
       </div></div>`}
-      <div class="actions" style="margin-top:6px">
+      <div class="actions edit-only" style="margin-top:6px">
         <button class="small danger" data-del>ลบแพลตฟอร์มนี้</button>
         <button class="small" data-edit>แก้ไข</button>
       </div>`;
@@ -534,13 +694,16 @@ $('accForm').addEventListener('submit', async ev=>{
 });
 
 // ---------- export / import ----------
-async function doExport(){
-  const blob = await buildBlob();
+function downloadText(text, name){
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(blob,null,1)],{type:'application/json'}));
-  a.download = `รวมช่อง-สำรอง-${today()}.json`;
+  a.href = URL.createObjectURL(new Blob([text],{type:'application/json'}));
+  a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+}
+async function doExport(){
+  const blob = await buildBlob();
+  downloadText(JSON.stringify(blob,null,1), `รวมช่อง-สำรอง-${today()}.json`);
   lsSet(LS_EXPORT, new Date().toISOString()); renderHome();
   toast(mode==='enc' ? 'ส่งออกแล้ว (ไฟล์ถูกเข้ารหัสด้วยรหัสหลัก)' : 'ส่งออกแล้ว — ไฟล์นี้มีรหัสผ่านอ่านได้ เก็บให้ดี');
 }
@@ -554,7 +717,13 @@ $('importFile').addEventListener('change', async ()=>{
   if(!validBlob(b)){ alert('ไฟล์นี้ไม่ใช่ไฟล์สำรองของรวมช่อง'); return; }
   const have = data.channels.length;
   if(have && !confirm(`นำเข้าไฟล์นี้จะ “แทนที่” ข้อมูลตอนนี้ทั้งหมด (${have} ช่อง)\nแนะนำให้กดส่งออกสำรองของเดิมไว้ก่อน — ทำต่อไหม?`)) return;
+  if(shared && readOnly){ alert('โหมดดูอย่างเดียว นำเข้าไม่ได้'); return; }
+  if(shared && !b.enc){
+    // แชร์อยู่: เอาแค่ข้อมูล แล้วล็อกด้วยรหัสหลักของทีมก่อนขึ้น GitHub
+    data = migrate(b.data); await persist(); goHome(); toast(`นำเข้าแล้ว ${data.channels.length} ช่อง — ล็อกแล้วบันทึกขึ้น GitHub`); return;
+  }
   if(b.enc){
+    if(shared && key) keepKey = { key, salt, keyIter, hint, ghToken };
     pendingImport = b; hint = b.hint||'';
     $('lockHint').textContent = 'ไฟล์สำรองนี้ถูกล็อก ใส่รหัสหลักของไฟล์' + (hint?` · คำใบ้: ${hint}`:'');
     $('lockPw').value=''; $('lockErr').hidden=true; show('lock'); $('lockPw').focus();
@@ -572,10 +741,14 @@ async function unlock(){
   $('unlockBtn').disabled = true; $('unlockBtn').textContent='กำลังเปิด…';
   try{
     const r = await decryptBlob(src, pw);
-    key=r.k; salt=r.s; hint=src.hint||''; mode='enc';
+    if(keepKey && pendingImport){ ({ key, salt, keyIter, hint, ghToken } = keepKey); }   // คงรหัสของทีม
+    else { key=r.k; salt=r.s; keyIter=r.it; hint=src.hint||''; await loadToken(); }
+    keepKey = null; mode='enc';
     const before = r.obj && r.obj.v;
     data = migrate(r.obj);
+    updateMode();
     if(pendingImport || before!==2 || presetsAdded){ const wasImport=!!pendingImport; pendingImport=null; await persist(); if(wasImport) toast(`นำเข้าแล้ว ${data.channels.length} ช่อง`); }
+    else if(shared && !readOnly && lsGet(LS_DIRTY)==='1') queuePush();
     $('lockPw').value=''; $('lockErr').hidden=true; show('app'); goHome(); bump();
   }catch(e){ $('lockErr').hidden=false; $('lockPw').select(); }
   finally{ $('unlockBtn').disabled=false; $('unlockBtn').textContent='เปิด'; }
@@ -584,7 +757,7 @@ $('unlockBtn').onclick = unlock;
 $('lockPw').addEventListener('keydown', e=>{ if(e.key==='Enter') unlock(); });
 function lockNow(){
   if(mode!=='enc') return;
-  key=null; data={v:2, channels:[]}; pendingImport=null; currentCh=null;
+  key=null; ghToken=null; keepKey=null; data={v:2, channels:[]}; pendingImport=null; currentCh=null;
   ['chDlg','accDlg','settingsDlg'].forEach(d=>$(d).open && $(d).close());
   $('grid').innerHTML=''; $('accList').innerHTML='';
   $('lockHint').textContent = hint?`คำใบ้: ${hint}`:''; $('lockErr').hidden=true; show('lock'); $('lockPw').focus();
@@ -594,8 +767,10 @@ let idleT; function bump(){ clearTimeout(idleT); if(mode==='enc' && key) idleT=s
 ['click','keydown','mousemove','touchstart'].forEach(ev=>document.addEventListener(ev,bump,{passive:true}));
 
 async function setMaster(pw, h){
-  salt = crypto.getRandomValues(new Uint8Array(16));
-  key = await deriveKey(pw, salt); hint = h||''; mode='enc';
+  const tok = ghToken;
+  salt = crypto.getRandomValues(new Uint8Array(16)); keyIter = ITER;
+  key = await deriveKey(pw, salt, keyIter); hint = h||''; mode='enc';
+  if(tok) await saveToken(tok);      // token ต้องล็อกใหม่ด้วยกุญแจใหม่
   await persist(); bump();
 }
 $('setupLockBtn').onclick = async ()=>{
@@ -610,15 +785,51 @@ $('setupLockBtn').onclick = async ()=>{
 $('setupSkipBtn').onclick = async ()=>{ mode='plain'; data = migrate({v:2, channels:[]}); await persist(); show('app'); goHome(); };
 
 // ---------- settings ----------
+function pwCheck(p1, p2, hintVal, min){
+  if(p1.length<min){ alert(`รหัสหลักต้องมีอย่างน้อย ${min} ตัว`); return false; }
+  if(p1!==p2){ alert('รหัสสองช่องไม่ตรงกัน'); return false; }
+  if(hintVal && hintVal.includes(p1)){ alert('คำใบ้ห้ามมีตัวรหัสหลักอยู่ข้างใน'); return false; }
+  return true;
+}
 $('settingsBtn').onclick = ()=>{
   const b = $('settingsBody');
-  b.innerHTML = mode==='enc' ? `
+  if(shared){
+    b.innerHTML = `
+    <h2>ตั้งค่า · แชร์กับทีม</h2>
+    <p class="muted" style="margin:0">ข้อมูลอยู่ที่ GitHub: <b>${esc(gh.owner)}/${esc(gh.repo)}</b> (ไฟล์ data.json แบบล็อก)</p>
+    <div class="field" style="margin-top:12px"><span class="k">สิทธิ์แก้ไขของเครื่องนี้</span>
+      ${ghToken ? `<div class="v"><span style="color:var(--ok)">✔ แก้ไขได้ (มี token)</span><button class="small danger" id="sForgetTok">ลบ token จากเครื่องนี้</button></div>`
+      : `<div class="muted" style="font-size:14px">ตอนนี้ดูอย่างเดียว — ใส่ token ของ GitHub เพื่อแก้ไข</div>
+         <div class="row"><input id="sTok" type="password" autocomplete="off" class="grow" style="width:auto" placeholder="github_pat_..."><button class="primary small" id="sSaveTok">บันทึก token</button></div>`}
+    </div>
+    ${!readOnly ? `<div class="field"><span class="k">เปลี่ยนรหัสหลักของทีม (อย่างน้อย ${TEAM_MIN} ตัว)</span>
+      <input id="sNew" type="password" autocomplete="new-password" placeholder="รหัสใหม่">
+      <input id="sNew2" type="password" autocomplete="new-password" placeholder="พิมพ์อีกครั้ง">
+      <input id="sHint" value="${esc(hint)}" placeholder="คำใบ้ (ไม่บังคับ)">
+      <div class="note warn" style="margin:4px 0">เปลี่ยนแล้วทุกคนในทีมต้องใช้รหัสใหม่ในการเปิด</div>
+      <div class="row"><button class="primary small" id="sSave">เปลี่ยนรหัสหลักของทีม</button></div></div>` : ''}
+    <div class="actions"><button id="sClose">ปิด</button></div>`;
+    const st=$('sSaveTok'); if(st) st.onclick = async ()=>{
+      const t=$('sTok').value.trim(); if(!t) return;
+      await saveToken(t); offline=false; updateMode(); $('settingsDlg').close(); render(); toast('บันทึก token แล้ว — เครื่องนี้แก้ไขได้');
+      if(lsGet(LS_DIRTY)==='1') queuePush();
+    };
+    const ft=$('sForgetTok'); if(ft) ft.onclick = ()=>{ if(!confirm('ลบ token? เครื่องนี้จะดูได้อย่างเดียว')) return; forgetToken(); updateMode(); $('settingsDlg').close(); render(); };
+    const sv=$('sSave'); if(sv) sv.onclick = async ()=>{
+      if(!pwCheck($('sNew').value, $('sNew2').value, $('sHint').value, TEAM_MIN)) return;
+      if(!confirm('เปลี่ยนรหัสหลักของทีม? ทุกคนต้องใช้รหัสใหม่')) return;
+      await setMaster($('sNew').value, $('sHint').value.trim()); $('settingsDlg').close(); toast('เปลี่ยนรหัสหลักของทีมแล้ว');
+    };
+    $('sClose').onclick = ()=>$('settingsDlg').close();
+    $('settingsDlg').showModal(); return;
+  }
+  b.innerHTML = (mode==='enc' ? `
     <h2>ตั้งค่า</h2>
     <p class="muted">ตอนนี้: ล็อกด้วยรหัสหลัก (ล็อกเองเมื่อไม่ได้ใช้ 10 นาที)</p>
     <label for="sNew">เปลี่ยนรหัสหลักเป็น</label><input id="sNew" type="password" autocomplete="new-password">
     <label for="sNew2">พิมพ์อีกครั้ง</label><input id="sNew2" type="password" autocomplete="new-password">
     <label for="sHint">คำใบ้ใหม่</label><input id="sHint" value="${esc(hint)}">
-    <div class="actions"><button class="danger" id="sRemove">ปิดรหัสหลัก</button><button class="primary" id="sSave">บันทึกรหัสใหม่</button><button id="sClose">ปิด</button></div>
+    <div class="actions"><button class="danger" id="sRemove">ปิดรหัสหลัก</button><button class="primary" id="sSave">บันทึกรหัสใหม่</button></div>
     <div class="note">ไฟล์สำรองที่ส่งออกก่อนเปลี่ยนรหัส ยังเปิดด้วยรหัสเก่า</div>` : `
     <h2>ตั้งค่า</h2>
     <div class="note warn">ตอนนี้ยังไม่ได้ล็อก — ใครเปิดไฟล์นี้ในเครื่องนี้ก็เห็นรหัสผ่านได้</div>
@@ -626,27 +837,47 @@ $('settingsBtn').onclick = ()=>{
     <label for="sNew2">พิมพ์อีกครั้ง</label><input id="sNew2" type="password" autocomplete="new-password">
     <label for="sHint">คำใบ้ (ห้ามใส่ตัวรหัส)</label><input id="sHint">
     <div class="note warn">ถ้าลืมรหัสหลัก จะเปิดข้อมูลไม่ได้อีกเลย</div>
-    <div class="actions"><button id="sClose">ปิด</button><button class="primary" id="sSave">ตั้งรหัสหลัก</button></div>`;
+    <div class="actions"><button class="primary" id="sSave">ตั้งรหัสหลัก</button></div>`) + `
+    <h2 style="margin-top:22px">แชร์กับทีมผ่าน GitHub</h2>
+    <p class="muted" style="font-size:14px;margin:0">ทุกคนที่เปิดลิงก์และรู้รหัสหลักของทีม จะเห็นข้อมูลชุดเดียวกัน</p>
+    <div class="two">
+      <div><label for="gOwner">ชื่อผู้ใช้ GitHub</label><input id="gOwner" value="${esc(gh.owner)}" autocomplete="off"></div>
+      <div><label for="gRepo">ชื่อ repo</label><input id="gRepo" value="${esc(gh.repo)}" autocomplete="off"></div>
+    </div>
+    <label for="gPw">รหัสหลักของทีม (อย่างน้อย ${TEAM_MIN} ตัว)</label><input id="gPw" type="password" autocomplete="new-password">
+    <label for="gPw2">พิมพ์อีกครั้ง</label><input id="gPw2" type="password" autocomplete="new-password">
+    <label for="gHint">คำใบ้ (ไม่บังคับ — ห้ามใส่ตัวรหัส)</label><input id="gHint">
+    <label for="gTok">Token ของ GitHub (เก็บเฉพาะเครื่องนี้ ไม่ขึ้น GitHub)</label><input id="gTok" type="password" autocomplete="off" placeholder="github_pat_...">
+    <div class="note warn">ไฟล์ข้อมูลแบบล็อกจะอยู่บน GitHub สาธารณะ ใครก็ดาวน์โหลดไปลองเดารหัสได้ — รหัสหลักของทีมคือสิ่งเดียวที่ป้องกันอยู่ ใช้รหัสยาวที่เดายาก และห้ามใช้ซ้ำกับรหัสบัญชีอื่น</div>
+    <div class="actions"><button id="sClose">ปิด</button><button class="primary" id="gStart">เริ่มแชร์ขึ้น GitHub</button></div>`;
   $('sClose').onclick = ()=>$('settingsDlg').close();
   $('sSave').onclick = async ()=>{
-    const p1=$('sNew').value, p2=$('sNew2').value;
-    if(p1.length<4){ alert('รหัสหลักต้องมีอย่างน้อย 4 ตัว'); return; }
-    if(p1!==p2){ alert('รหัสสองช่องไม่ตรงกัน'); return; }
-    if($('sHint').value.includes(p1)){ alert('คำใบ้ห้ามมีตัวรหัสหลักอยู่ข้างใน'); return; }
-    await setMaster(p1, $('sHint').value.trim()); $('settingsDlg').close(); renderHome(); toast('บันทึกรหัสหลักแล้ว');
+    if(!pwCheck($('sNew').value, $('sNew2').value, $('sHint').value, 4)) return;
+    await setMaster($('sNew').value, $('sHint').value.trim()); $('settingsDlg').close(); renderHome(); toast('บันทึกรหัสหลักแล้ว');
   };
   const rm = $('sRemove');
   if(rm) rm.onclick = async ()=>{
+    if(shared){ alert('แชร์กับทีมอยู่ ปิดรหัสหลักไม่ได้'); return; }
     if(!confirm('ปิดรหัสหลัก? ข้อมูลจะเก็บแบบไม่ล็อก ใครเปิดไฟล์ในเครื่องนี้ก็เห็นรหัสผ่าน')) return;
     mode='plain'; key=null; salt=null; hint=''; clearTimeout(idleT);
     await persist(); $('settingsDlg').close(); renderHome(); toast('ปิดรหัสหลักแล้ว');
+  };
+  $('gStart').onclick = async ()=>{
+    const owner=$('gOwner').value.trim(), repo=$('gRepo').value.trim(), tok=$('gTok').value.trim();
+    if(!owner || !repo){ alert('ใส่ชื่อผู้ใช้ GitHub และชื่อ repo'); return; }
+    if(!tok){ alert('ใส่ token ของ GitHub'); return; }
+    if(!pwCheck($('gPw').value, $('gPw2').value, $('gHint').value, TEAM_MIN)) return;
+    $('gStart').disabled=true; $('gStart').textContent='กำลังแชร์…';
+    const ok = await startSharing(owner, repo, $('gPw').value, $('gHint').value.trim(), tok);
+    $('gStart').disabled=false; $('gStart').textContent='เริ่มแชร์ขึ้น GitHub';
+    if(ok){ $('settingsDlg').close(); render(); alert('แชร์ขึ้น GitHub แล้ว\nส่งลิงก์เว็บ + รหัสหลักของทีมให้คนในทีมได้เลย'); }
   };
   $('settingsDlg').showModal();
 };
 $('search').addEventListener('input', renderHome);
 
 // ---------- start ----------
-function start(){
+async function start(){
   const cryptoOk = !!(window.crypto && crypto.subtle && window.isSecureContext);
   const raw = lsGet(LS_KEY);
   let blob=null; try{ blob = raw ? JSON.parse(raw) : null; }catch(e){ blob=null; }
@@ -660,8 +891,29 @@ function start(){
     persist(); show('app'); goHome();
     toast('เบราว์เซอร์นี้ตั้งรหัสหลักไม่ได้ — ใช้แบบไม่ล็อก'); return;
   }
+  // มีข้อมูลของทีมบน GitHub ไหม
+  loadGhConfig();
+  const remote = await fetchRemote();
+  const dirty = lsGet(LS_DIRTY)==='1', baseSha = lsGet(LS_SHA) || null;
+  if(remote.status==='ok' && validBlob(remote.blob) && remote.blob.enc){
+    shared = true; offline = !remote.fresh;
+    const localEnc = validBlob(blob) && blob.enc;
+    if(dirty && localEnc && (!remote.sha || remote.sha===baseSha)){
+      remoteSha = baseSha;                       // ของในเครื่องใหม่กว่า: เปิดแล้วจะส่งขึ้นให้
+    } else {
+      // ข้อมูลในเครื่องที่ยังไม่เคยขึ้น/ยังไม่ได้ส่ง เก็บเป็นไฟล์ก่อนแทนที่ด้วยของทีม
+      if(raw && raw!==JSON.stringify(remote.blob) && validBlob(blob) && (dirty || !baseSha))
+        downloadText(raw, `รวมช่อง-ข้อมูลเดิมในเครื่อง-${today()}.json`);
+      lsSet(LS_KEY, JSON.stringify(remote.blob)); lsSet(LS_DIRTY,'0');
+      remoteSha = remote.sha || baseSha; if(remote.sha) lsSet(LS_SHA, remote.sha);
+      blob = remote.blob;
+    }
+  } else if(remote.status==='error' && baseSha && validBlob(blob) && blob.enc){
+    shared = true; offline = true; remoteSha = baseSha;   // เคยแชร์ แต่ตอนนี้ต่อ GitHub ไม่ได้
+  }
+  updateMode();
   if(!validBlob(blob)){ show('setup'); $('setupPw').focus(); return; }
-  if(blob.enc){ hint=blob.hint||''; $('lockHint').textContent = hint?`คำใบ้: ${hint}`:''; show('lock'); $('lockPw').focus(); }
+  if(blob.enc){ hint=blob.hint||''; $('lockHint').textContent = (shared?'ข้อมูลของทีม — ใส่รหัสหลักของทีม':'') + (hint?` · คำใบ้: ${hint}`:''); show('lock'); $('lockPw').focus(); }
   else { mode='plain'; const v=blob.data.v; data=migrate(blob.data); if(v!==2 || presetsAdded) persist(); show('app'); goHome(); }
 }
 buildPicker();
