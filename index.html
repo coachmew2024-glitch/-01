@@ -436,21 +436,9 @@ async function fetchRemote(){
   }
 }
 
-async function saveToken(t){
-  if(!key) return;
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, enc.encode(t));
-  saveGhConfig({ tokIv:b64(iv), tokCt:b64(ct), tokSalt:b64(salt) });
-  ghToken = t;
-}
-async function loadToken(){
-  ghToken = null;
-  const c = loadGhConfig();
-  if(!c.tokCt || !key || c.tokSalt!==b64(salt)) return;
-  try{ ghToken = dec.decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(c.tokIv)}, key, unb64(c.tokCt))); }
-  catch(e){ ghToken = null; }
-}
-function forgetToken(){ ghToken=null; saveGhConfig({ tokIv:null, tokCt:null, tokSalt:null }); }
+// token อยู่ "ข้างใน" ข้อมูลที่ล็อกแล้ว: ใครรู้รหัสผ่านก็แก้ได้ทุกเครื่อง คนไม่รู้รหัสเห็นแค่ไฟล์ที่ล็อก
+function saveToken(t){ data.sync = { token:t }; ghToken = t; }
+function loadToken(){ ghToken = (data && data.sync && data.sync.token) || null; }
 
 function updateMode(){
   readOnly = shared && (!ghToken || offline);
@@ -460,9 +448,9 @@ function updateMode(){
   $('syncReloadBtn').hidden = !shared;
   if(!shared) return;
   if(offline) setSync('err', 'ต่อ GitHub ไม่ได้ — แสดงข้อมูลที่เก็บไว้ในเครื่อง อาจไม่ล่าสุด (ดูอย่างเดียว)');
-  else if(!ghToken) setSync('', '👁 ดูอย่างเดียว — ข้อมูลชุดเดียวกับทีมบน GitHub (ใส่ token ที่ ⚙ ถ้าต้องการแก้)');
+  else if(!ghToken) setSync('', '👁 ดูอย่างเดียว — ยังไม่มี token (ใส่ที่ ⚙)');
   else if(lsGet(LS_DIRTY)==='1') setSync('err', 'มีการแก้ที่ยังไม่ขึ้น GitHub', true);
-  else setSync('ok', '☁ ข้อมูลชุดเดียวกับทีมบน GitHub — แก้แล้วบันทึกขึ้นให้เอง');
+  else setSync('ok', '☁ เชื่อมกันทุกเครื่องแล้ว — แก้แล้วบันทึกให้เอง');
 }
 function setSync(cls, text, retry){
   const line=$('syncLine'); line.className='syncline'+(cls?' '+cls:'');
@@ -487,7 +475,7 @@ async function pushRemote(){
   if(!r.ok){ setSync('err','บันทึกขึ้น GitHub ไม่สำเร็จ (HTTP '+r.status+')', true); return; }
   const j = await r.json();
   remoteSha = j.content && j.content.sha; lsSet(LS_SHA, remoteSha||''); lsSet(LS_DIRTY,'0');
-  setSync('ok', '☁ บันทึกขึ้น GitHub แล้ว '+new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'}));
+  setSync('ok', '☁ บันทึกแล้ว เชื่อมทุกเครื่อง '+new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'}));
 }
 // มีคนแก้บน GitHub ก่อนเรา: ไม่เขียนทับของเขา เก็บของเราเป็นไฟล์ แล้วโหลดของล่าสุดมาแทน
 async function onConflict(){
@@ -509,7 +497,7 @@ async function reloadRemote(silent){
     $('lockHint').textContent = 'รหัสหลักของทีมถูกเปลี่ยน — ใส่รหัสหลักใหม่' + (hint?` · คำใบ้: ${hint}`:'');
     show('lock'); return false;
   }
-  data = migrate(obj); updateMode(); render(); if(!silent) toast('โหลดข้อมูลล่าสุดแล้ว');
+  data = migrate(obj); loadToken(); updateMode(); render(); if(!silent) toast('โหลดข้อมูลล่าสุดแล้ว');
   return true;
 }
 $('syncReloadBtn').onclick = async ()=>{
@@ -527,7 +515,7 @@ async function startSharing(owner, repo, pw, h, token){
   if(r.status==='ok'){ alert('มี data.json บน GitHub อยู่แล้ว — โหลดหน้าใหม่แล้วใส่รหัสหลักของทีมแทน'); ghToken=null; return false; }
   if(r.status==='error'){ alert('ต่อ GitHub ไม่ได้: '+(r.msg||'')+'\nเช็กชื่อผู้ใช้ / ชื่อ repo / token อีกครั้ง'); ghToken=null; return false; }
   await setMaster(pw, h);          // เข้ารหัสใหม่ด้วยรหัสของทีม
-  await saveToken(token);
+  saveToken(token);
   shared = true; offline = false; remoteSha = null; updateMode();
   await persist(); await pushChain;
   if(lsGet(LS_DIRTY)==='0') return true;
@@ -720,10 +708,10 @@ $('importFile').addEventListener('change', async ()=>{
   if(shared && readOnly){ alert('โหมดดูอย่างเดียว นำเข้าไม่ได้'); return; }
   if(shared && !b.enc){
     // แชร์อยู่: เอาแค่ข้อมูล แล้วล็อกด้วยรหัสหลักของทีมก่อนขึ้น GitHub
-    data = migrate(b.data); await persist(); goHome(); toast(`นำเข้าแล้ว ${data.channels.length} ช่อง — ล็อกแล้วบันทึกขึ้น GitHub`); return;
+    const sync = data.sync; data = migrate(b.data); data.sync = sync; await persist(); goHome(); toast(`นำเข้าแล้ว ${data.channels.length} ช่อง — ล็อกแล้วบันทึกขึ้น GitHub`); return;
   }
   if(b.enc){
-    if(shared && key) keepKey = { key, salt, keyIter, hint, ghToken };
+    if(shared && key) keepKey = { key, salt, keyIter, hint };
     pendingImport = b; hint = b.hint||'';
     $('lockHint').textContent = 'ไฟล์สำรองนี้ถูกล็อก ใส่รหัสหลักของไฟล์' + (hint?` · คำใบ้: ${hint}`:'');
     $('lockPw').value=''; $('lockErr').hidden=true; show('lock'); $('lockPw').focus();
@@ -741,12 +729,14 @@ async function unlock(){
   $('unlockBtn').disabled = true; $('unlockBtn').textContent='กำลังเปิด…';
   try{
     const r = await decryptBlob(src, pw);
-    if(keepKey && pendingImport){ ({ key, salt, keyIter, hint, ghToken } = keepKey); }   // คงรหัสของทีม
-    else { key=r.k; salt=r.s; keyIter=r.it; hint=src.hint||''; await loadToken(); }
+    const teamSync = keepKey && pendingImport ? data.sync : null;
+    if(keepKey && pendingImport){ ({ key, salt, keyIter, hint } = keepKey); }   // คงรหัสของทีม
+    else { key=r.k; salt=r.s; keyIter=r.it; hint=src.hint||''; }
     keepKey = null; mode='enc';
     const before = r.obj && r.obj.v;
     data = migrate(r.obj);
-    updateMode();
+    if(teamSync) data.sync = teamSync;                                       // นำเข้าแล้วยังเชื่อมเหมือนเดิม
+    loadToken(); updateMode();
     if(pendingImport || before!==2 || presetsAdded){ const wasImport=!!pendingImport; pendingImport=null; await persist(); if(wasImport) toast(`นำเข้าแล้ว ${data.channels.length} ช่อง`); }
     else if(shared && !readOnly && lsGet(LS_DIRTY)==='1') queuePush();
     $('lockPw').value=''; $('lockErr').hidden=true; show('app'); goHome(); bump();
@@ -767,10 +757,8 @@ let idleT; function bump(){ clearTimeout(idleT); if(mode==='enc' && key) idleT=s
 ['click','keydown','mousemove','touchstart'].forEach(ev=>document.addEventListener(ev,bump,{passive:true}));
 
 async function setMaster(pw, h){
-  const tok = ghToken;
   salt = crypto.getRandomValues(new Uint8Array(16)); keyIter = ITER;
   key = await deriveKey(pw, salt, keyIter); hint = h||''; mode='enc';
-  if(tok) await saveToken(tok);      // token ต้องล็อกใหม่ด้วยกุญแจใหม่
   await persist(); bump();
 }
 $('setupLockBtn').onclick = async ()=>{
@@ -797,10 +785,9 @@ $('settingsBtn').onclick = ()=>{
     b.innerHTML = `
     <h2>ตั้งค่า · แชร์กับทีม</h2>
     <p class="muted" style="margin:0">ข้อมูลอยู่ที่ GitHub: <b>${esc(gh.owner)}/${esc(gh.repo)}</b> (ไฟล์ data.json แบบล็อก)</p>
-    <div class="field" style="margin-top:12px"><span class="k">สิทธิ์แก้ไขของเครื่องนี้</span>
-      ${ghToken ? `<div class="v"><span style="color:var(--ok)">✔ แก้ไขได้ (มี token)</span><button class="small danger" id="sForgetTok">ลบ token จากเครื่องนี้</button></div>`
-      : `<div class="muted" style="font-size:14px">ตอนนี้ดูอย่างเดียว — ใส่ token ของ GitHub เพื่อแก้ไข</div>
-         <div class="row"><input id="sTok" type="password" autocomplete="off" class="grow" style="width:auto" placeholder="github_pat_..."><button class="primary small" id="sSaveTok">บันทึก token</button></div>`}
+    <div class="field" style="margin-top:12px"><span class="k">Token ของ GitHub (ใช้ร่วมกันทั้งทีม ล็อกอยู่ในข้อมูล)</span>
+      <div class="muted" style="font-size:14px">${ghToken ? '✔ มี token แล้ว — ใส่ใหม่เฉพาะตอน token หมดอายุ' : 'ยังไม่มี token — ใส่เพื่อให้แก้ไขได้'}</div>
+      <div class="row"><input id="sTok" type="password" autocomplete="off" class="grow" style="width:auto" placeholder="github_pat_..."><button class="primary small" id="sSaveTok">บันทึก token</button></div>
     </div>
     ${!readOnly ? `<div class="field"><span class="k">เปลี่ยนรหัสหลักของทีม (อย่างน้อย ${TEAM_MIN} ตัว)</span>
       <input id="sNew" type="password" autocomplete="new-password" placeholder="รหัสใหม่">
@@ -811,10 +798,9 @@ $('settingsBtn').onclick = ()=>{
     <div class="actions"><button id="sClose">ปิด</button></div>`;
     const st=$('sSaveTok'); if(st) st.onclick = async ()=>{
       const t=$('sTok').value.trim(); if(!t) return;
-      await saveToken(t); offline=false; updateMode(); $('settingsDlg').close(); render(); toast('บันทึก token แล้ว — เครื่องนี้แก้ไขได้');
-      if(lsGet(LS_DIRTY)==='1') queuePush();
+      saveToken(t); offline=false; updateMode(); $('settingsDlg').close(); render();
+      await persist(); toast('บันทึก token แล้ว — ทุกเครื่องแก้ไขได้');
     };
-    const ft=$('sForgetTok'); if(ft) ft.onclick = ()=>{ if(!confirm('ลบ token? เครื่องนี้จะดูได้อย่างเดียว')) return; forgetToken(); updateMode(); $('settingsDlg').close(); render(); };
     const sv=$('sSave'); if(sv) sv.onclick = async ()=>{
       if(!pwCheck($('sNew').value, $('sNew2').value, $('sHint').value, TEAM_MIN)) return;
       if(!confirm('เปลี่ยนรหัสหลักของทีม? ทุกคนต้องใช้รหัสใหม่')) return;
@@ -847,7 +833,7 @@ $('settingsBtn').onclick = ()=>{
     <label for="gPw">รหัสหลักของทีม (อย่างน้อย ${TEAM_MIN} ตัว)</label><input id="gPw" type="password" autocomplete="new-password">
     <label for="gPw2">พิมพ์อีกครั้ง</label><input id="gPw2" type="password" autocomplete="new-password">
     <label for="gHint">คำใบ้ (ไม่บังคับ — ห้ามใส่ตัวรหัส)</label><input id="gHint">
-    <label for="gTok">Token ของ GitHub (เก็บเฉพาะเครื่องนี้ ไม่ขึ้น GitHub)</label><input id="gTok" type="password" autocomplete="off" placeholder="github_pat_...">
+    <label for="gTok">Token ของ GitHub (ล็อกไว้ในข้อมูล ใครไม่รู้รหัสผ่านก็ใช้ไม่ได้)</label><input id="gTok" type="password" autocomplete="off" placeholder="github_pat_...">
     <div class="note warn">ไฟล์ข้อมูลแบบล็อกจะอยู่บน GitHub สาธารณะ ใครก็ดาวน์โหลดไปลองเดารหัสได้ — รหัสหลักของทีมคือสิ่งเดียวที่ป้องกันอยู่ ใช้รหัสยาวที่เดายาก และห้ามใช้ซ้ำกับรหัสบัญชีอื่น</div>
     <div class="actions"><button id="sClose">ปิด</button><button class="primary" id="gStart">เริ่มแชร์ขึ้น GitHub</button></div>`;
   $('sClose').onclick = ()=>$('settingsDlg').close();
