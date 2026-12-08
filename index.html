@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>รวมช่องของฉัน</title>
+<style>
+:root{
+  --bg:#f4f5f7; --surface:#ffffff; --surface2:#f0f1f4; --text:#16181d; --muted:#5d6470;
+  --line:#dfe2e8; --accent:#3b5bdb; --accent-text:#fff; --danger:#c92a2a; --ok:#2b8a3e;
+  --warn:#b35c00; --yt:#e03131; --tt:#111; --tt2:#25f4ee; --shadow:0 1px 3px rgba(0,0,0,.08);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#121417; --surface:#1b1e23; --surface2:#24282f; --text:#eceef2; --muted:#9aa1ad;
+    --line:#2e333b; --accent:#5c7cfa; --accent-text:#fff; --danger:#ff6b6b; --ok:#51cf66;
+    --warn:#ffa94d; --yt:#ff5c5c; --tt:#f1f3f5; --tt2:#25f4ee; --shadow:0 1px 3px rgba(0,0,0,.4);
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:"Leelawadee UI","Noto Sans Thai","Sarabun",Tahoma,system-ui,sans-serif;font-size:16px;line-height:1.5}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 14px}
+button:hover{background:var(--surface2)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
+button.primary:hover{filter:brightness(1.08)}
+button.danger{color:var(--danger);border-color:var(--danger)}
+button.small{padding:4px 10px;font-size:14px}
+input,select,textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
+label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+.wrap{max-width:1000px;margin:0 auto;padding:16px}
+.center{min-height:100vh;display:grid;place-items:center;padding:16px}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:24px;max-width:440px;width:100%;box-shadow:var(--shadow)}
+.box h1{margin:0 0 6px;font-size:22px}
+.muted{color:var(--muted)}
+.note{font-size:14px;padding:10px 12px;border-radius:10px;background:var(--surface2);margin:12px 0}
+.note.warn{color:var(--warn)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grow{flex:1}
+header.top{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:14px}
+header.top h1{margin:0;font-size:24px;word-break:break-word}
+.toolbar{margin-bottom:14px}
+.toolbar input{max-width:360px}
+.backup{font-size:14px;margin-bottom:14px}
+.backup.stale{color:var(--warn)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;text-align:left;
+  box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px;width:100%;min-height:96px}
+.card:hover{border-color:var(--accent);background:var(--surface)}
+.card .name{font-weight:700;font-size:19px;word-break:break-word}
+.card .sub{font-size:14px;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pf{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700;padding:3px 12px;border-radius:999px;width:max-content}
+.pf.youtube{background:color-mix(in srgb,var(--yt) 15%,transparent);color:var(--yt)}
+.pf.tiktok{background:color-mix(in srgb,var(--tt2) 18%,transparent);color:var(--tt)}
+.pf.other{background:var(--surface2);color:var(--muted)}
+.pf svg{width:20px;height:20px;flex:none}
+.pf-picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px}
+.pf-opt{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px 8px;border-radius:12px;
+  border:2px solid var(--line);background:var(--surface);font-size:13px;line-height:1.2;text-align:center}
+.pf-opt svg{width:36px;height:36px}
+.pf-opt:hover{border-color:var(--muted)}
+.pf-opt[aria-checked=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface));font-weight:700}
+.empty{text-align:center;padding:40px 16px;color:var(--muted);border:2px dashed var(--line);border-radius:16px}
+.back{margin-bottom:12px}
+.acc{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow);margin-bottom:12px}
+.acc-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.field{border-top:1px solid var(--line);padding:10px 0;display:grid;gap:4px}
+.field .k{font-size:13px;color:var(--muted)}
+.field .v{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.field .v code{font-family:Consolas,"Cascadia Mono",monospace;font-size:16px;background:var(--surface2);padding:4px 8px;border-radius:8px;word-break:break-all}
+.linkbtn{display:inline-block;text-decoration:none;background:var(--accent);color:var(--accent-text);padding:7px 14px;border-radius:10px}
+.upd{font-size:12px;color:var(--muted)}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--text);padding:0;
+  width:min(520px,calc(100vw - 32px));max-height:calc(100vh - 32px)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.dlg{padding:20px}
+.dlg h2{margin:0 0 4px;font-size:20px;word-break:break-word}
+.actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+@media (max-width:520px){.two{grid-template-columns:1fr}}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:var(--bg);
+  padding:10px 16px;border-radius:10px;font-size:15px;z-index:99;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+[hidden]{display:none !important}
+</style>
+</head>
+<body>
+
+<!-- หน้าตั้งค่าครั้งแรก -->
+<section id="setup" class="center" hidden>
+  <div class="box">
+    <h1>ตั้งค่าครั้งแรก</h1>
+    <p class="muted">ข้อมูลทั้งหมด (รวมรหัสผ่าน) เก็บอยู่ในเบราว์เซอร์เครื่องนี้เท่านั้น ไม่ส่งไปที่ไหน</p>
+    <label for="setupPw">ตั้งรหัสหลัก (ใช้เปิดหน้านี้ — แนะนำ)</label>
+    <input id="setupPw" type="password" autocomplete="new-password">
+    <label for="setupPw2">พิมพ์รหัสหลักอีกครั้ง</label>
+    <input id="setupPw2" type="password" autocomplete="new-password">
+    <label for="setupHint">คำใบ้รหัสหลัก (ไม่บังคับ — ห้ามใส่ตัวรหัสเอง)</label>
+    <input id="setupHint" type="text">
+    <div class="note warn">ถ้าลืมรหัสหลัก จะเปิดข้อมูลไม่ได้อีกเลย กู้คืนไม่ได้ — จดไว้ที่ปลอดภัยด้วย</div>
+    <div class="row">
+      <button class="primary grow" id="setupLockBtn">ตั้งรหัสหลัก</button>
+      <button id="setupSkipBtn">ข้ามไปก่อน</button>
+    </div>
+    <p class="muted" style="font-size:14px;margin-bottom:0">ถ้าข้าม: ใครเปิดไฟล์นี้ในเครื่องนี้ก็เห็นรหัสได้ ตั้งรหัสหลักทีหลังได้ที่ปุ่ม ⚙</p>
+    <div class="note" style="margin-bottom:0">ย้ายมาจากเครื่องอื่นหรือไฟล์เดิม? <button class="small" id="setupImportBtn">⬆ นำเข้าไฟล์สำรอง</button><br>
+      <span class="muted">ข้อมูลเดิมจะกลับมาครบ ไม่ต้องตั้งค่าข้างบน</span></div>
+  </div>
+</section>
+
+<!-- หน้าล็อก -->
+<section id="lock" class="center" hidden>
+  <div class="box">
+    <h1>🔒 ใส่รหัสหลัก</h1>
+    <p class="muted" id="lockHint"></p>
+    <label for="lockPw">รหัสหลัก</label>
+    <input id="lockPw" type="password" autocomplete="current-password">
+    <p id="lockErr" style="color:var(--danger)" hidden>รหัสหลักไม่ถูกต้อง</p>
+    <div class="row" style="margin-top:12px">
+      <button class="primary grow" id="unlockBtn">เปิด</button>
+    </div>
+    <p class="muted" style="font-size:14px">มีไฟล์สำรอง? <button class="small" id="lockImportBtn">นำเข้าไฟล์สำรอง</button></p>
+  </div>
+</section>
+
+<!-- เบราว์เซอร์ไม่รองรับ -->
+<section id="nosupport" class="center" hidden>
+  <div class="box">
+    <h1>เปิดไม่ได้ในเบราว์เซอร์นี้</h1>
+    <p id="nosupportMsg"></p>
+    <p class="muted">ลองเปิดไฟล์นี้ด้วย Google Chrome หรือ Microsoft Edge</p>
+  </div>
+</section>
+
+<main id="app" class="wrap" hidden>
+  <div id="storageWarn" class="note warn" hidden>เบราว์เซอร์นี้บันทึกข้อมูลไม่ได้ — ปิดหน้านี้แล้วข้อมูลจะหาย กด “ส่งออกสำรอง” เก็บไว้ทุกครั้ง</div>
+
+  <!-- หน้าแรก: รายชื่อช่อง -->
+  <section id="homeView">
+    <header class="top">
+      <h1>📺 รวมช่องของฉัน</h1>
+      <div class="row">
+        <button class="primary" id="addChBtn">+ เพิ่มช่อง</button>
+        <button id="exportBtn">⬇ ส่งออกสำรอง</button>
+        <button id="importBtn">⬆ นำเข้า</button>
+        <button id="lockNowBtn" title="ล็อกหน้านี้">🔒 ล็อก</button>
+        <button id="settingsBtn" title="ตั้งค่า">⚙</button>
+      </div>
+    </header>
+    <div id="backupLine" class="backup"></div>
+    <div class="toolbar"><input id="search" type="search" placeholder="ค้นหาชื่อช่อง / ยูสเซอร์ / อีเมล"></div>
+    <div id="grid" class="grid"></div>
+    <div id="empty" class="empty" hidden></div>
+  </section>
+
+  <!-- หน้าช่อง: แยกแพลตฟอร์ม -->
+  <section id="channelView" hidden>
+    <button class="back" id="backBtn">← กลับหน้าแรก</button>
+    <header class="top">
+      <h1 id="chTitle"></h1>
+      <div class="row">
+        <button class="primary" id="addAccBtn">+ เพิ่มแพลตฟอร์ม</button>
+        <button id="renameChBtn">แก้ชื่อช่อง</button>
+        <button class="danger" id="delChBtn">ลบช่อง</button>
+      </div>
+    </header>
+    <div id="accList"></div>
+  </section>
+</main>
+
+<!-- ฟอร์มชื่อช่อง -->
+<dialog id="chDlg">
+  <form class="dlg" id="chForm" method="dialog">
+    <h2 id="chFormTitle">เพิ่มช่อง</h2>
+    <label for="cName">ชื่อช่อง</label>
+    <input id="cName" required autocomplete="off">
+    <div class="actions">
+      <button type="button" id="chCancel">ยกเลิก</button>
+      <button type="submit" class="primary" id="chSave">ถัดไป</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ฟอร์มแพลตฟอร์ม -->
+<dialog id="accDlg">
+  <form class="dlg" id="accForm" method="dialog">
+    <h2 id="accFormTitle">เพิ่มแพลตฟอร์ม</h2>
+    <p class="muted" id="accFormCh" style="margin:0"></p>
+    <label id="pfPickerLabel">แพลตฟอร์ม</label>
+    <div id="pfPicker" class="pf-picker" role="radiogroup" aria-labelledby="pfPickerLabel"></div>
+    <select id="fPlatform" hidden><option value="youtube">YouTube</option><option value="tiktok">TikTok</option><option value="fbpage">Facebook เพจ</option><option value="facebook">Facebook (โปรไฟล์)</option><option value="instagram">Instagram</option><option value="other">อื่นๆ</option></select>
+    <label for="fUrl">ลิงก์หน้าช่อง (หรือพิมพ์ @ชื่อ ก็ได้)</label>
+    <input id="fUrl" autofocus placeholder="https://www.tiktok.com/@... หรือ @ชื่อช่อง">
+    <div class="two">
+      <div id="loginWithWrap"><label for="fLoginWith">ล็อกอินด้วย</label>
+        <select id="fLoginWith"><option>ยูสเซอร์เนม</option><option>อีเมล</option><option>เบอร์โทร</option><option>บัญชี Google</option><option>Facebook</option><option>Apple</option><option>อื่นๆ</option></select></div>
+      <div><label for="fUser" id="fUserLabel">ยูสเซอร์เนม / อีเมล / เบอร์</label><input id="fUser" autocomplete="off"></div>
+    </div>
+    <div id="passWrap">
+    <label for="fPass">รหัสผ่าน</label>
+    <div class="row"><input id="fPass" type="password" autocomplete="new-password" class="grow" style="width:auto">
+      <button type="button" class="small" id="fPassToggle">แสดง</button></div>
+    </div>
+    <p id="pageNote" class="note" hidden>เฟซบุ๊กเพจไม่ต้องมีรหัส — เข้าจัดการผ่านบัญชีเฟซบุ๊กของผู้ดูแล</p>
+    <div class="actions">
+      <button type="button" id="accCancel">ยกเลิก</button>
+      <button type="submit" class="primary">บันทึก</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="settingsDlg"><div class="dlg" id="settingsBody"></div></dialog>
+
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+'use strict';
+const LS_KEY = 'ruamchong.v1';
+const LS_EXPORT = 'ruamchong.lastExport';
+const ITER = 250000;
+const enc = new TextEncoder(), dec = new TextDecoder();
+const $ = id => document.getElementById(id);
+
+let mode = 'plain';          // 'plain' | 'enc'
+let key = null, salt = null, hint = '';
+let data = { v:2, channels: [] };
+let storageOk = true;
+let pendingImport = null;
+let currentCh = null;        // id ช่องที่เปิดอยู่
+
+// ---------- utils ----------
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),1800); }
+function b64(buf){ let s=''; new Uint8Array(buf).forEach(b=>s+=String.fromCharCode(b)); return btoa(s); }
+function unb64(s){ return Uint8Array.from(atob(s), c=>c.charCodeAt(0)); }
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,8); }
+function today(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function thDate(iso){ if(!iso) return ''; const d=new Date(iso); if(isNaN(d)) return iso; return d.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'}); }
+function show(id){ ['setup','lock','app','nosupport'].forEach(s=>$(s).hidden = s!==id); }
+function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ storageOk=false; return null; } }
+function lsSet(k,v){ try{ localStorage.setItem(k,v); return true; }catch(e){ storageOk=false; return false; } }
+
+async function copyText(txt){
+  try{ await navigator.clipboard.writeText(txt); }
+  catch(e){ const ta=document.createElement('textarea'); ta.value=txt; ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); }catch(_){} ta.remove(); }
+  toast('คัดลอกแล้ว');
+}
+const PF_NAME = { youtube:'YouTube', tiktok:'TikTok', fbpage:'Facebook เพจ', facebook:'Facebook โปรไฟล์', instagram:'Instagram', other:'อื่นๆ' };
+const FB_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path d="M13.4 24v-8.4h2.8l.45-3.3H13.4v-2.1c0-.95.27-1.6 1.63-1.6h1.74V5.65a23 23 0 0 0-2.53-.13c-2.5 0-4.22 1.53-4.22 4.34v2.44H7.2v3.3H10V24z" fill="#fff"/></svg>';
+const ICONS = {
+  youtube: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="4.5" width="22" height="15" rx="4.5" fill="#FF0000"/><path d="M10 8.6v6.8l5.8-3.4z" fill="#fff"/></svg>',
+  tiktok: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#010101"/>'
+    + '<g fill="none" stroke-width="2.2" stroke-linecap="round"><g stroke="#25F4EE" transform="translate(-.7 -.7)"><path d="M13 5.5v9.2a2.9 2.9 0 1 1-2.9-2.9"/><path d="M13 5.5c.3 2 1.6 3.3 3.8 3.5"/></g>'
+    + '<g stroke="#FE2C55" transform="translate(.7 .7)"><path d="M13 5.5v9.2a2.9 2.9 0 1 1-2.9-2.9"/><path d="M13 5.5c.3 2 1.6 3.3 3.8 3.5"/></g>'
+    + '<g stroke="#fff"><path d="M13 5.5v9.2a2.9 2.9 0 1 1-2.9-2.9"/><path d="M13 5.5c.3 2 1.6 3.3 3.8 3.5"/></g></g></svg>',
+  fbpage: FB_ICON,
+  facebook: FB_ICON,
+  instagram: '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="igG" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#FEDA75"/><stop offset=".35" stop-color="#FA7E1E"/><stop offset=".6" stop-color="#D62976"/><stop offset=".85" stop-color="#962FBF"/><stop offset="1" stop-color="#4F5BD5"/></linearGradient></defs><rect width="24" height="24" rx="6.5" fill="url(#igG)"/><rect x="5" y="5" width="14" height="14" rx="4.2" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="12" cy="12" r="3.3" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="16.3" cy="7.7" r="1.05" fill="#fff"/></svg>',
+  other: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#868E96"/><circle cx="7" cy="12" r="1.7" fill="#fff"/><circle cx="12" cy="12" r="1.7" fill="#fff"/><circle cx="17" cy="12" r="1.7" fill="#fff"/></svg>'
+};
+// ไอคอนแต่ละชิ้นต้องมี id gradient ไม่ซ้ำ (ตัวที่อยู่ในหน้าต่างที่ปิดอยู่จะทำให้สีหาย)
+let icoN = 0;
+function icon(p){ return (ICONS[p]||ICONS.other).replace(/igG/g, 'ig'+(++icoN)); }
+const PICK_LABEL = { youtube:'YouTube', tiktok:'TikTok', fbpage:'Facebook<br>เพจ', facebook:'Facebook<br>โปรไฟล์', instagram:'Instagram', other:'อื่นๆ' };
+const PF_ORDER = ['youtube','tiktok','fbpage','facebook','instagram','other'];
+const PF_HOST = { youtube:'https://www.youtube.com/', tiktok:'https://www.tiktok.com/', instagram:'https://www.instagram.com/', facebook:'https://www.facebook.com/', fbpage:'https://www.facebook.com/' };
+const NO_PASSWORD = ['fbpage'];   // แพลตฟอร์มที่ไม่ต้องมีรหัส
+function buildPicker(){
+  const box = $('pfPicker');
+  box.innerHTML = PF_ORDER.map(p=>`<button type="button" class="pf-opt" role="radio" aria-checked="false" data-p="${p}" title="${PF_NAME[p]}">${icon(p)}<span>${PICK_LABEL[p]}</span></button>`).join('');
+  box.addEventListener('click', e=>{
+    const b = e.target.closest('.pf-opt'); if(!b) return;
+    $('fPlatform').value = b.dataset.p; syncLoginFields();
+  });
+}
+function syncLoginFields(){
+  const cur = $('fPlatform').value;
+  $('pfPicker').querySelectorAll('.pf-opt').forEach(b=>b.setAttribute('aria-checked', String(b.dataset.p===cur)));
+  const noPw = NO_PASSWORD.includes(cur);
+  $('passWrap').hidden = noPw; $('loginWithWrap').hidden = noPw; $('pageNote').hidden = !noPw;
+  $('fUserLabel').textContent = noPw ? 'บัญชีที่ใช้จัดการเพจ (ไม่บังคับ)' : 'ยูสเซอร์เนม / อีเมล / เบอร์';
+}
+// ลิงก์ facebook ไม่บอกว่าเป็นเพจหรือโปรไฟล์ — ถ้าเลือกเพจไว้แล้วให้คงเป็นเพจ
+function pickPlatform(url, selected){
+  const p = detectPlatform(url);
+  if(p==='facebook' && selected==='fbpage') return 'fbpage';
+  return p || selected;
+}
+function pfClass(p){ return p==='youtube'||p==='tiktok' ? p : 'other'; }
+function detectPlatform(url){
+  if(/youtu\.?be/i.test(url)) return 'youtube';
+  if(/tiktok\.com/i.test(url)) return 'tiktok';
+  if(/facebook\.com|fb\.com/i.test(url)) return 'facebook';
+  if(/instagram\.com/i.test(url)) return 'instagram';
+  return null;
+}
+function normalizeUrl(raw, platform){
+  let u = String(raw||'').trim(); if(!u) return '';
+  if(/^@?[\w.\-]+$/.test(u) && !/\.(com|net|org|be|th)$/i.test(u)){
+    const h = u.replace(/^@/,'');
+    if(platform==='youtube' || platform==='tiktok') return PF_HOST[platform]+'@'+h;
+    if(PF_HOST[platform]) return PF_HOST[platform]+h;
+    return u;
+  }
+  if(!/^https?:\/\//i.test(u)) u = 'https://'+u;
+  return u;
+}
+function handleFromUrl(u){ const m = String(u||'').match(/\/(@[^/?#]+)/); return m ? decodeURIComponent(m[1]) : ''; }
+function safeHref(u){ return /^https?:\/\//i.test(u) ? u : ''; }
+
+// แปลงข้อมูลแบบเก่า (1 การ์ด = 1 แพลตฟอร์ม) เป็นแบบใหม่ (ช่อง > แพลตฟอร์ม)
+// ช่องตั้งต้น: เพิ่มให้ครั้งเดียว ถ้าลบทิ้งแล้วจะไม่กลับมาอีก
+const PRESET_CHANNELS = ['โค้ชมิวมาสเตอร์มาย', 'ใครให้ซื้อ', 'ประหยัดกี่โมง'];
+let presetsAdded = false;
+function applyPresets(d){
+  d.seeded = Array.isArray(d.seeded) ? d.seeded : [];
+  PRESET_CHANNELS.forEach(name=>{
+    if(d.seeded.includes(name)) return;
+    if(!d.channels.some(c=>c.name===name)) d.channels.push({ id:uid(), name, accounts:[] });
+    d.seeded.push(name); presetsAdded = true;
+  });
+  return d;
+}
+function migrate(d){
+  presetsAdded = false;
+  return applyPresets(migrateShape(d));
+}
+function migrateShape(d){
+  if(!d || !Array.isArray(d.channels)) return { v:2, channels:[] };
+  if(d.v===2) return d;
+  const byName = new Map();
+  d.channels.forEach(c=>{
+    if(Array.isArray(c.accounts)){ byName.set(c.id, c); return; }
+    const nm = (c.name||'ไม่มีชื่อ').trim();
+    if(!byName.has(nm)) byName.set(nm, { id:uid(), name:nm, accounts:[] });
+    const { name, ...acc } = c; acc.id = acc.id || uid();
+    byName.get(nm).accounts.push(acc);
+  });
+  return { v:2, channels:[...byName.values()], seeded: d.seeded };
+}
+
+// ---------- crypto ----------
+async function deriveKey(pw, saltBytes){
+  const base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2', salt:saltBytes, iterations:ITER, hash:'SHA-256'},
+    base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+}
+async function encryptData(obj){
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, enc.encode(JSON.stringify(obj)));
+  return { app:'ruamchong', v:1, enc:true, iter:ITER, salt:b64(salt), iv:b64(iv), ct:b64(ct), hint };
+}
+async function decryptBlob(blob, pw){
+  const s = unb64(blob.salt);
+  const k = await deriveKey(pw, s);
+  const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(blob.iv)}, k, unb64(blob.ct));
+  return { k, s, obj: JSON.parse(dec.decode(pt)) };
+}
+
+// ---------- storage ----------
+async function buildBlob(){
+  if(mode==='enc') return encryptData(data);
+  return { app:'ruamchong', v:1, enc:false, data };
+}
+async function persist(){
+  const blob = await buildBlob();
+  if(!lsSet(LS_KEY, JSON.stringify(blob))){ $('storageWarn').hidden=false; }
+}
+function validBlob(b){
+  if(!b || typeof b!=='object' || b.app!=='ruamchong') return false;
+  if(b.enc) return typeof b.salt==='string' && typeof b.iv==='string' && typeof b.ct==='string';
+  return b.data && Array.isArray(b.data.channels);
+}
+
+// ---------- หน้าแรก ----------
+function renderHome(){
+  const q = $('search').value.trim().toLowerCase();
+  const list = data.channels
+    .filter(c => !q || [c.name, ...c.accounts.map(a=>[a.username,a.url,a.notes].join(' '))].join(' ').toLowerCase().includes(q));
+  const g = $('grid'); g.innerHTML='';
+  list.forEach(c=>{
+    const b = document.createElement('button');
+    b.className='card'; b.type='button';
+    b.innerHTML = `
+      <span class="name">${esc(c.name)}</span>
+      <span class="sub">${c.accounts.length ? c.accounts.length+' แพลตฟอร์ม' : 'ยังไม่ได้ใส่แพลตฟอร์ม'}</span>`;
+    b.addEventListener('click',()=>openChannel(c.id));
+    g.appendChild(b);
+  });
+  const e = $('empty');
+  if(!data.channels.length){ e.hidden=false; e.innerHTML='ยังไม่มีช่อง<br><br><button class="primary" id="emptyAdd">+ เพิ่มช่องแรก</button>'; $('emptyAdd').onclick=()=>openChForm(); }
+  else if(!list.length){ e.hidden=false; e.textContent='ไม่พบช่องที่ค้นหา'; }
+  else e.hidden=true;
+
+  const last = lsGet(LS_EXPORT);
+  const bl = $('backupLine');
+  const days = last ? Math.floor((Date.now()-new Date(last))/86400000) : null;
+  bl.textContent = `${data.channels.length} ช่อง · สำรองล่าสุด: ${last ? thDate(last)+(days>0?` (${days} วันก่อน)`:' (วันนี้)') : 'ยังไม่เคยสำรอง'}`;
+  bl.classList.toggle('stale', data.channels.length>0 && (days===null || days>=7));
+  $('lockNowBtn').hidden = mode!=='enc';
+  $('storageWarn').hidden = storageOk;
+}
+function goHome(){ currentCh=null; $('channelView').hidden=true; $('homeView').hidden=false; renderHome(); window.scrollTo(0,0); }
+function render(){ if(currentCh && data.channels.some(c=>c.id===currentCh)) renderChannel(); else goHome(); }
+
+// ---------- หน้าช่อง ----------
+function getCh(){ return data.channels.find(c=>c.id===currentCh); }
+function openChannel(id){ currentCh=id; $('homeView').hidden=true; $('channelView').hidden=false; renderChannel(); window.scrollTo(0,0); }
+function renderChannel(){
+  const c = getCh(); if(!c){ goHome(); return; }
+  $('chTitle').textContent = c.name;
+  const box = $('accList'); box.innerHTML='';
+  if(!c.accounts.length){
+    box.innerHTML = '<div class="empty">ช่องนี้ยังไม่มีแพลตฟอร์ม<br><br><button class="primary" id="emptyAcc">+ เพิ่มแพลตฟอร์ม</button></div>';
+    $('emptyAcc').onclick=()=>openAccForm(); return;
+  }
+  const accs = [...c.accounts].sort((a,b)=>PF_ORDER.indexOf(a.platform)-PF_ORDER.indexOf(b.platform));
+  accs.forEach(a=>{
+    const href = safeHref(a.url), h = handleFromUrl(a.url);
+    const el = document.createElement('div'); el.className='acc';
+    el.innerHTML = `
+      <div class="acc-head">
+        <span class="pf ${pfClass(a.platform)}">${icon(a.platform)}${esc(PF_NAME[a.platform]||PF_NAME.other)}</span>
+        <span class="upd">อัปเดต ${esc(thDate(a.updatedAt))}</span>
+      </div>
+      <div class="field"><span class="k">ลิงก์หน้าช่อง${h?' · '+esc(h):''}</span><div class="v">
+        ${href?`<a class="linkbtn" href="${esc(href)}" target="_blank" rel="noopener noreferrer">เปิดหน้าช่อง ↗</a>
+          <button class="small" data-copy="url">คัดลอกลิงก์</button>`:'<span class="muted">ยังไม่ได้ใส่ลิงก์</span>'}
+      </div></div>
+      ${NO_PASSWORD.includes(a.platform) ? `
+      <div class="field"><span class="k">จัดการผ่านบัญชี</span><div class="v">
+        ${a.username?`<code>${esc(a.username)}</code><button class="small" data-copy="username">คัดลอก</button>`:'<span class="muted">—</span>'}
+        <span class="muted" style="font-size:14px">· เพจไม่ต้องมีรหัส</span>
+      </div></div>` : `
+      <div class="field"><span class="k">ล็อกอินด้วย: ${esc(a.loginWith||'—')}</span><div class="v">
+        ${a.username?`<code>${esc(a.username)}</code><button class="small" data-copy="username">คัดลอก</button>`:'<span class="muted">—</span>'}
+      </div></div>
+      <div class="field"><span class="k">รหัสผ่าน</span><div class="v">
+        ${a.password?`<code class="pw">••••••••</code><button class="small" data-pw>แสดง</button><button class="small" data-copy="password">คัดลอก</button>`:'<span class="muted">—</span>'}
+      </div></div>`}
+      <div class="actions" style="margin-top:6px">
+        <button class="small danger" data-del>ลบแพลตฟอร์มนี้</button>
+        <button class="small" data-edit>แก้ไข</button>
+      </div>`;
+    el.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copyText(a[b.dataset.copy]));
+    const t = el.querySelector('[data-pw]');
+    if(t) t.onclick=()=>{ const s=el.querySelector('.pw'); const hid = s.textContent==='••••••••';
+      s.textContent = hid ? a.password : '••••••••'; t.textContent = hid ? 'ซ่อน' : 'แสดง'; };
+    el.querySelector('[data-edit]').onclick=()=>openAccForm(a.id);
+    el.querySelector('[data-del]').onclick=async()=>{
+      if(!confirm(`ลบ ${PF_NAME[a.platform]||PF_NAME.other} ของช่อง “${c.name}” ทั้งยูสเซอร์และรหัสผ่าน?\nลบแล้วกู้คืนไม่ได้ (ยกเว้นมีไฟล์สำรอง)`)) return;
+      c.accounts = c.accounts.filter(x=>x.id!==a.id);
+      await persist(); renderChannel(); toast('ลบแล้ว');
+    };
+    box.appendChild(el);
+  });
+}
+$('backBtn').onclick = goHome;
+$('addAccBtn').onclick = ()=>openAccForm();
+$('renameChBtn').onclick = ()=>openChForm(currentCh);
+$('delChBtn').onclick = async ()=>{
+  const c = getCh(); if(!c) return;
+  if(!confirm(`ลบช่อง “${c.name}” พร้อมทุกแพลตฟอร์ม (${c.accounts.length}) ยูสเซอร์ และรหัสผ่าน?\nลบแล้วกู้คืนไม่ได้ (ยกเว้นมีไฟล์สำรอง)`)) return;
+  data.channels = data.channels.filter(x=>x.id!==c.id);
+  await persist(); goHome(); toast('ลบช่องแล้ว');
+};
+
+// ---------- ฟอร์มชื่อช่อง ----------
+let renamingId = null;
+function openChForm(id){
+  renamingId = id || null;
+  const c = id ? data.channels.find(x=>x.id===id) : null;
+  $('chFormTitle').textContent = c ? 'แก้ชื่อช่อง' : 'เพิ่มช่อง';
+  $('chSave').textContent = c ? 'บันทึก' : 'ถัดไป';
+  $('cName').value = c?.name || '';
+  $('chDlg').showModal(); $('cName').focus();
+}
+$('addChBtn').onclick = ()=>openChForm();
+$('chCancel').onclick = ()=>$('chDlg').close();
+$('chForm').addEventListener('submit', async ev=>{
+  ev.preventDefault();
+  const name = $('cName').value.trim(); if(!name){ $('cName').focus(); return; }
+  const dup = data.channels.find(c=>c.name===name && c.id!==renamingId);
+  if(dup && !confirm(`มีช่องชื่อ “${name}” อยู่แล้ว — ใช้ชื่อซ้ำไหม?`)) return;
+  if(renamingId){ const c=data.channels.find(x=>x.id===renamingId); c.name=name; await persist(); $('chDlg').close(); renderChannel(); toast('บันทึกแล้ว'); }
+  else {
+    const c = { id:uid(), name, accounts:[] }; data.channels.push(c);
+    await persist(); $('chDlg').close(); openChannel(c.id); openAccForm();
+  }
+});
+
+// ---------- ฟอร์มแพลตฟอร์ม ----------
+let editingAcc = null;
+function openAccForm(accId){
+  const c = getCh(); if(!c) return;
+  editingAcc = accId || null;
+  const a = accId ? c.accounts.find(x=>x.id===accId) : null;
+  $('accFormTitle').textContent = a ? 'แก้ไขแพลตฟอร์ม' : 'เพิ่มแพลตฟอร์ม';
+  $('accFormCh').textContent = 'ช่อง: '+c.name;
+  const used = c.accounts.map(x=>x.platform);
+  $('fPlatform').value = a?.platform || (['youtube','tiktok'].find(p=>!used.includes(p)) || 'other');
+  $('fUrl').value = a?.url || '';
+  $('fLoginWith').value = a?.loginWith || 'ยูสเซอร์เนม';
+  $('fUser').value = a?.username || '';
+  $('fPass').value = a?.password || ''; $('fPass').type='password'; $('fPassToggle').textContent='แสดง';
+  syncLoginFields();
+  $('accDlg').showModal();
+}
+$('fPlatform').addEventListener('change', syncLoginFields);
+$('fPassToggle').onclick = ()=>{ const p=$('fPass'); const h=p.type==='password'; p.type=h?'text':'password'; $('fPassToggle').textContent=h?'ซ่อน':'แสดง'; };
+$('fUrl').addEventListener('change', ()=>{ $('fPlatform').value = pickPlatform($('fUrl').value, $('fPlatform').value); syncLoginFields(); });
+$('accCancel').onclick = ()=>$('accDlg').close();
+$('accForm').addEventListener('submit', async ev=>{
+  ev.preventDefault();
+  const c = getCh(); if(!c) return;
+  const platform = pickPlatform($('fUrl').value, $('fPlatform').value);
+  const noPw = NO_PASSWORD.includes(platform);
+  const rec = {
+    platform,
+    url: normalizeUrl($('fUrl').value, platform),
+    loginWith: noPw ? '' : $('fLoginWith').value,
+    username: $('fUser').value.trim(),
+    password: noPw ? '' : $('fPass').value,
+    updatedAt: today()
+  };
+  if(editingAcc){ const i=c.accounts.findIndex(x=>x.id===editingAcc); if(i>=0) c.accounts[i] = { ...c.accounts[i], ...rec }; }
+  else c.accounts.push({ id:uid(), ...rec });
+  await persist(); $('accDlg').close(); renderChannel(); toast('บันทึกแล้ว');
+});
+
+// ---------- export / import ----------
+async function doExport(){
+  const blob = await buildBlob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(blob,null,1)],{type:'application/json'}));
+  a.download = `รวมช่อง-สำรอง-${today()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+  lsSet(LS_EXPORT, new Date().toISOString()); renderHome();
+  toast(mode==='enc' ? 'ส่งออกแล้ว (ไฟล์ถูกเข้ารหัสด้วยรหัสหลัก)' : 'ส่งออกแล้ว — ไฟล์นี้มีรหัสผ่านอ่านได้ เก็บให้ดี');
+}
+$('exportBtn').onclick = doExport;
+$('importBtn').onclick = ()=>$('importFile').click();
+$('lockImportBtn').onclick = ()=>$('importFile').click();
+$('setupImportBtn').onclick = ()=>$('importFile').click();
+$('importFile').addEventListener('change', async ()=>{
+  const f = $('importFile').files[0]; $('importFile').value=''; if(!f) return;
+  let b; try{ b = JSON.parse(await f.text()); }catch(e){ alert('ไฟล์นี้ไม่ใช่ไฟล์สำรองของรวมช่อง'); return; }
+  if(!validBlob(b)){ alert('ไฟล์นี้ไม่ใช่ไฟล์สำรองของรวมช่อง'); return; }
+  const have = data.channels.length;
+  if(have && !confirm(`นำเข้าไฟล์นี้จะ “แทนที่” ข้อมูลตอนนี้ทั้งหมด (${have} ช่อง)\nแนะนำให้กดส่งออกสำรองของเดิมไว้ก่อน — ทำต่อไหม?`)) return;
+  if(b.enc){
+    pendingImport = b; hint = b.hint||'';
+    $('lockHint').textContent = 'ไฟล์สำรองนี้ถูกล็อก ใส่รหัสหลักของไฟล์' + (hint?` · คำใบ้: ${hint}`:'');
+    $('lockPw').value=''; $('lockErr').hidden=true; show('lock'); $('lockPw').focus();
+  } else {
+    mode='plain'; key=null; salt=null; hint=''; data = migrate(b.data);
+    await persist(); show('app'); goHome(); toast(`นำเข้าแล้ว ${data.channels.length} ช่อง`);
+  }
+});
+
+// ---------- lock / unlock ----------
+async function unlock(){
+  const pw = $('lockPw').value; if(!pw) return;
+  let src = pendingImport; if(!src){ try{ src = JSON.parse(lsGet(LS_KEY) || 'null'); }catch(e){ src=null; } }
+  if(!validBlob(src) || !src.enc){ show('setup'); return; }
+  $('unlockBtn').disabled = true; $('unlockBtn').textContent='กำลังเปิด…';
+  try{
+    const r = await decryptBlob(src, pw);
+    key=r.k; salt=r.s; hint=src.hint||''; mode='enc';
+    const before = r.obj && r.obj.v;
+    data = migrate(r.obj);
+    if(pendingImport || before!==2 || presetsAdded){ const wasImport=!!pendingImport; pendingImport=null; await persist(); if(wasImport) toast(`นำเข้าแล้ว ${data.channels.length} ช่อง`); }
+    $('lockPw').value=''; $('lockErr').hidden=true; show('app'); goHome(); bump();
+  }catch(e){ $('lockErr').hidden=false; $('lockPw').select(); }
+  finally{ $('unlockBtn').disabled=false; $('unlockBtn').textContent='เปิด'; }
+}
+$('unlockBtn').onclick = unlock;
+$('lockPw').addEventListener('keydown', e=>{ if(e.key==='Enter') unlock(); });
+function lockNow(){
+  if(mode!=='enc') return;
+  key=null; data={v:2, channels:[]}; pendingImport=null; currentCh=null;
+  ['chDlg','accDlg','settingsDlg'].forEach(d=>$(d).open && $(d).close());
+  $('grid').innerHTML=''; $('accList').innerHTML='';
+  $('lockHint').textContent = hint?`คำใบ้: ${hint}`:''; $('lockErr').hidden=true; show('lock'); $('lockPw').focus();
+}
+$('lockNowBtn').onclick = lockNow;
+let idleT; function bump(){ clearTimeout(idleT); if(mode==='enc' && key) idleT=setTimeout(lockNow, 10*60*1000); }
+['click','keydown','mousemove','touchstart'].forEach(ev=>document.addEventListener(ev,bump,{passive:true}));
+
+async function setMaster(pw, h){
+  salt = crypto.getRandomValues(new Uint8Array(16));
+  key = await deriveKey(pw, salt); hint = h||''; mode='enc';
+  await persist(); bump();
+}
+$('setupLockBtn').onclick = async ()=>{
+  const p1=$('setupPw').value, p2=$('setupPw2').value;
+  if(p1.length<4){ alert('รหัสหลักต้องมีอย่างน้อย 4 ตัว'); return; }
+  if(p1!==p2){ alert('รหัสหลักสองช่องไม่ตรงกัน'); return; }
+  if($('setupHint').value.includes(p1)){ alert('คำใบ้ห้ามมีตัวรหัสหลักอยู่ข้างใน'); return; }
+  data = migrate({v:2, channels:[]});
+  await setMaster(p1, $('setupHint').value.trim());
+  $('setupPw').value=$('setupPw2').value=''; show('app'); goHome(); toast('ตั้งรหัสหลักแล้ว');
+};
+$('setupSkipBtn').onclick = async ()=>{ mode='plain'; data = migrate({v:2, channels:[]}); await persist(); show('app'); goHome(); };
+
+// ---------- settings ----------
+$('settingsBtn').onclick = ()=>{
+  const b = $('settingsBody');
+  b.innerHTML = mode==='enc' ? `
+    <h2>ตั้งค่า</h2>
+    <p class="muted">ตอนนี้: ล็อกด้วยรหัสหลัก (ล็อกเองเมื่อไม่ได้ใช้ 10 นาที)</p>
+    <label for="sNew">เปลี่ยนรหัสหลักเป็น</label><input id="sNew" type="password" autocomplete="new-password">
+    <label for="sNew2">พิมพ์อีกครั้ง</label><input id="sNew2" type="password" autocomplete="new-password">
+    <label for="sHint">คำใบ้ใหม่</label><input id="sHint" value="${esc(hint)}">
+    <div class="actions"><button class="danger" id="sRemove">ปิดรหัสหลัก</button><button class="primary" id="sSave">บันทึกรหัสใหม่</button><button id="sClose">ปิด</button></div>
+    <div class="note">ไฟล์สำรองที่ส่งออกก่อนเปลี่ยนรหัส ยังเปิดด้วยรหัสเก่า</div>` : `
+    <h2>ตั้งค่า</h2>
+    <div class="note warn">ตอนนี้ยังไม่ได้ล็อก — ใครเปิดไฟล์นี้ในเครื่องนี้ก็เห็นรหัสผ่านได้</div>
+    <label for="sNew">ตั้งรหัสหลัก</label><input id="sNew" type="password" autocomplete="new-password">
+    <label for="sNew2">พิมพ์อีกครั้ง</label><input id="sNew2" type="password" autocomplete="new-password">
+    <label for="sHint">คำใบ้ (ห้ามใส่ตัวรหัส)</label><input id="sHint">
+    <div class="note warn">ถ้าลืมรหัสหลัก จะเปิดข้อมูลไม่ได้อีกเลย</div>
+    <div class="actions"><button id="sClose">ปิด</button><button class="primary" id="sSave">ตั้งรหัสหลัก</button></div>`;
+  $('sClose').onclick = ()=>$('settingsDlg').close();
+  $('sSave').onclick = async ()=>{
+    const p1=$('sNew').value, p2=$('sNew2').value;
+    if(p1.length<4){ alert('รหัสหลักต้องมีอย่างน้อย 4 ตัว'); return; }
+    if(p1!==p2){ alert('รหัสสองช่องไม่ตรงกัน'); return; }
+    if($('sHint').value.includes(p1)){ alert('คำใบ้ห้ามมีตัวรหัสหลักอยู่ข้างใน'); return; }
+    await setMaster(p1, $('sHint').value.trim()); $('settingsDlg').close(); renderHome(); toast('บันทึกรหัสหลักแล้ว');
+  };
+  const rm = $('sRemove');
+  if(rm) rm.onclick = async ()=>{
+    if(!confirm('ปิดรหัสหลัก? ข้อมูลจะเก็บแบบไม่ล็อก ใครเปิดไฟล์ในเครื่องนี้ก็เห็นรหัสผ่าน')) return;
+    mode='plain'; key=null; salt=null; hint=''; clearTimeout(idleT);
+    await persist(); $('settingsDlg').close(); renderHome(); toast('ปิดรหัสหลักแล้ว');
+  };
+  $('settingsDlg').showModal();
+};
+$('search').addEventListener('input', renderHome);
+
+// ---------- start ----------
+function start(){
+  const cryptoOk = !!(window.crypto && crypto.subtle && window.isSecureContext);
+  const raw = lsGet(LS_KEY);
+  let blob=null; try{ blob = raw ? JSON.parse(raw) : null; }catch(e){ blob=null; }
+  if(!cryptoOk){
+    $('settingsBtn').hidden = true;
+    if(validBlob(blob) && blob.enc){
+      $('nosupportMsg').textContent = 'ข้อมูลถูกล็อกด้วยรหัสหลัก แต่เบราว์เซอร์นี้ไม่อนุญาตระบบเข้ารหัสสำหรับไฟล์นี้ จึงเปิดไม่ได้';
+      show('nosupport'); return;
+    }
+    mode='plain'; data = migrate(validBlob(blob) ? blob.data : {v:2, channels:[]});
+    persist(); show('app'); goHome();
+    toast('เบราว์เซอร์นี้ตั้งรหัสหลักไม่ได้ — ใช้แบบไม่ล็อก'); return;
+  }
+  if(!validBlob(blob)){ show('setup'); $('setupPw').focus(); return; }
+  if(blob.enc){ hint=blob.hint||''; $('lockHint').textContent = hint?`คำใบ้: ${hint}`:''; show('lock'); $('lockPw').focus(); }
+  else { mode='plain'; const v=blob.data.v; data=migrate(blob.data); if(v!==2 || presetsAdded) persist(); show('app'); goHome(); }
+}
+buildPicker();
+start();
+})();
+</script>
+</body>
+</html>
